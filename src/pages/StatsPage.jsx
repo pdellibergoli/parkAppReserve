@@ -291,34 +291,36 @@ const StatsPage = () => {
         <p className="subtitle">Chi ha più gettoni rimanenti ottiene per primo il parcheggio.</p>
         
         <div className="stats-grid">
-          {sortedUserStats.map((userData) => (
-            <div key={userData.user.id} className="user-stat-card" onClick={() => handleOpenDetailsModal(userData)}>
-              <div className="card-header">
-                <UserAvatar user={userData.user} />
-                <div className="user-info">
-                  <div className="user-name-row">
-                    <span className="user-rank-badge">#{userData.rank}</span>
-                    <span className="user-name" title={userData.fullName}>{userData.fullName}</span>
+          {sortedUserStats.map((userData) => {
+            const canDelete = loggedInUser?.isAdmin && userData.user.id !== loggedInUser.id;
+            return (
+              <div key={userData.user.id} className="user-stat-card" onClick={() => handleOpenDetailsModal(userData)}>
+                <div className={`card-header ${canDelete ? 'has-admin-action' : ''}`}>
+                  <UserAvatar user={userData.user} />
+                  <div className="user-info">
+                    <div className="user-name-row">
+                      <span className="user-rank-badge">#{userData.rank}</span>
+                      <span className="user-name" title={userData.fullName}>{userData.fullName}</span>
+                    </div>
+                    <span className="user-tokens-badge">
+                      <TokenIcon size={16} /> <strong>{userData.remainingTokens}</strong> <small>/ {userData.totalTokens} gettoni</small>
+                    </span>
                   </div>
-                  <span className="user-tokens-badge">
-                    <TokenIcon size={18} /> <strong>{userData.remainingTokens}</strong> <small>/ {userData.totalTokens} gettoni</small>
-                  </span>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="admin-delete-user-btn"
+                      title={`Elimina utente ${userData.fullName}`}
+                      aria-label={`Elimina utente ${userData.fullName}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePromptDeleteUser(userData.user);
+                      }}
+                    >
+                      <FaTrashAlt />
+                    </button>
+                  )}
                 </div>
-                {loggedInUser?.isAdmin && userData.user.id !== loggedInUser.id && (
-                  <button
-                    type="button"
-                    className="admin-delete-user-btn"
-                    title={`Elimina utente ${userData.fullName}`}
-                    aria-label={`Elimina utente ${userData.fullName}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePromptDeleteUser(userData.user);
-                    }}
-                  >
-                    <FaTrashAlt />
-                  </button>
-                )}
-              </div>
 
               <div className={`card-probability-card ${userData.levelClass}`} title={`Previsione probabilità di assegnazione per ${userData.fullName}: ${userData.probability}% (${userData.levelLabel})`}>
                 <div className="prob-label-row">
@@ -347,7 +349,8 @@ const StatsPage = () => {
                 <p className="click-details-text">Clicca per storico completo</p>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
