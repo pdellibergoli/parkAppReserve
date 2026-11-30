@@ -9,7 +9,7 @@ import { callApi } from '../services/api';
 import UserAssignmentsModal from '../components/UserAssignmentsModal';
 import Modal from '../components/Modal';
 import { TokenIcon } from '../components/TokenIcon';
-import { FaCog, FaCoins } from 'react-icons/fa';
+import { FaCog, FaCoins, FaTrashAlt } from 'react-icons/fa';
 import './StatsPage.css';
 
 const EMPTY_LIST = [];
@@ -48,6 +48,33 @@ const StatsPage = () => {
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [startDateInput, setStartDateInput] = useState('');
   const [configSaving, setConfigSaving] = useState(false);
+
+  // Modale admin cancellazione utente
+  const [userToDelete, setUserToDelete] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
+  const handlePromptDeleteUser = (user) => {
+    setUserToDelete(user);
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!userToDelete) return;
+    setDeletingUser(true);
+    try {
+      const res = await callApi('deleteUser', {
+        userId: userToDelete.id,
+        actorId: loggedInUser?.id,
+      });
+      alert(res.message || 'Utente eliminato con successo.');
+      setUserToDelete(null);
+      setIsDetailsModalOpen(false);
+      window.location.reload();
+    } catch (err) {
+      alert(`Errore durante l'eliminazione dell'utente: ${err.message}`);
+    } finally {
+      setDeletingUser(false);
+    }
+  };
 
   const spaceMap = useMemo(() => new Map(spaces.map(s => [s.id, s.number])), [spaces]);
 
@@ -277,6 +304,20 @@ const StatsPage = () => {
                     <TokenIcon size={18} /> <strong>{userData.remainingTokens}</strong> <small>/ {userData.totalTokens} gettoni</small>
                   </span>
                 </div>
+                {loggedInUser?.isAdmin && userData.user.id !== loggedInUser.id && (
+                  <button
+                    type="button"
+                    className="admin-delete-user-btn"
+                    title={`Elimina utente ${userData.fullName}`}
+                    aria-label={`Elimina utente ${userData.fullName}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePromptDeleteUser(userData.user);
+                    }}
+                  >
+                    <FaTrashAlt />
+                  </button>
+                )}
               </div>
 
               <div className={`card-probability-card ${userData.levelClass}`} title={`Previsione probabilità di assegnazione per ${userData.fullName}: ${userData.probability}% (${userData.levelLabel})`}>
@@ -317,7 +358,47 @@ const StatsPage = () => {
         userAssignments={assignmentsForModal}
         spaceMap={spaceMap}
         windowDays={priorityWindowDays}
+        canDeleteUser={loggedInUser?.isAdmin && selectedUserForModal?.id !== loggedInUser?.id}
+        onDeleteUser={() => {
+          setIsDetailsModalOpen(false);
+          handlePromptDeleteUser(selectedUserForModal);
+        }}
       />
+
+      {userToDelete && (
+        <Modal
+          isOpen={Boolean(userToDelete)}
+          onClose={() => !deletingUser && setUserToDelete(null)}
+          title="Elimina Utente"
+        >
+          <div className="delete-user-modal-content">
+            <p>
+              Sei sicuro di voler eliminare l&apos;utente <strong>{userToDelete.firstName} {userToDelete.lastName || ''}</strong> ({userToDelete.mail})?
+            </p>
+            <div className="delete-user-warning">
+              ⚠️ <strong>Attenzione:</strong> Questa operazione è definitiva e irreversibile. L&apos;account verrà rimosso dall&apos;applicazione, tutte le sue richieste future verranno cancellate e gli eventuali posti già assegnati verranno riallocati ad altri colleghi.
+            </div>
+            <div className="modal-actions-row">
+              <button
+                type="button"
+                className="cancel-btn"
+                onClick={() => setUserToDelete(null)}
+                disabled={deletingUser}
+              >
+                Annulla
+              </button>
+              <button
+                type="button"
+                className="danger-btn"
+                onClick={handleConfirmDeleteUser}
+                disabled={deletingUser}
+              >
+                {deletingUser ? <div className="spinner-small"></div> : 'Elimina definitivamente'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {isConfigModalOpen && (
         <Modal 
