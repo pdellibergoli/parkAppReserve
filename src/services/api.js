@@ -24,6 +24,7 @@ const READ_ONLY_ACTIONS = new Set([
   'getParkingStatusForDate',
   'getActiveCommunication',
   'getActiveRegulation',
+  'getTokenConfig',
   'checkEmailExists'
 ]);
 
