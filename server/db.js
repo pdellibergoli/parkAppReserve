@@ -33,9 +33,15 @@ export function getPool() {
   // Su globalThis perché in sviluppo Vite ricarica i moduli del server ad ogni modifica
   if (!globalThis.__parkAppPool) {
     if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL non impostata.');
+    const isServerless = Boolean(process.env.VERCEL);
     const pool = new pg.Pool({
       ...connectionConfig(),
-      max: Number(process.env.PG_POOL_MAX) || 5,
+      // Su Vercel Fluid/Serverless ogni istanza deve tenere pochissime connessioni
+      // e rilasciarle subito in idle per non saturare il pooler Postgres (es. Supabase pool_size=15).
+      max: Number(process.env.PG_POOL_MAX) || (isServerless ? 1 : 5),
+      idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS) || (isServerless ? 2000 : 10000),
+      connectionTimeoutMillis: Number(process.env.PG_CONNECTION_TIMEOUT_MS) || 10000,
+      allowExitOnIdle: isServerless,
     });
     // Senza listener, una connessione inattiva chiusa dal server farebbe terminare il processo
     pool.on('error', (err) => console.error('Errore connessione Postgres inattiva:', err.message));
@@ -53,6 +59,7 @@ export async function closePool() {
 
 export async function withWriteTransaction(fn) {
   const client = await getPool().connect();
+  let broken = false;
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [WRITE_LOCK_ID]);
@@ -60,9 +67,13 @@ export async function withWriteTransaction(fn) {
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      broken = true;
+    }
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
