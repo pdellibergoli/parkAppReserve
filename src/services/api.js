@@ -63,19 +63,26 @@ function invalidateAfterWrite(action) {
  *  - timeout o risposta non JSON -> la POST potrebbe essere già stata ESEGUITA
  *    dal backend, quindi NON si riprova (rischio di creare richieste duplicate).
  */
-async function fetchOnce(options) {
+async function fetchOnce(options, isReadOnly = false) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(API_URL, { ...options, signal: controller.signal });
-    return JSON.parse(await response.text());
+    const text = await response.text();
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw makeRetryableError('Risposta non JSON dal backend', isReadOnly);
+    }
+    if (response.status >= 500 && isReadOnly) {
+      throw makeRetryableError(parsed?.message || `Errore server (${response.status})`, true);
+    }
+    return parsed;
   } catch (err) {
     if (err.name === 'AbortError') {
       throw makeRetryableError(`Richiesta superata dopo ${REQUEST_TIMEOUT_MS / 1000}s`, false);
-    }
-    if (err instanceof SyntaxError) {
-      throw makeRetryableError('Risposta non JSON dal backend', false);
     }
     // Errore di rete (fetch non ha ricevuto risposta): di norma si può riprovare
     if (err.retryable === undefined) err.retryable = true;
@@ -93,7 +100,7 @@ function makeRetryableError(message, retryable) {
 
 /**
  * Fetch con retry differenziato:
- *  - azioni di lettura: fino a 3 tentativi con backoff;
+ *  - azioni di lettura: fino a 3 tentativi con backoff (anche su 5xx o risposta temporanea non JSON);
  *  - azioni di scrittura: al massimo UN tentativo extra, e solo se l'errore è
  *    chiaramente di rete (mai su timeout o risposta corrotta).
  */
@@ -104,7 +111,7 @@ async function fetchWithRetry(action, options) {
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await fetchOnce(options);
+      return await fetchOnce(options, isReadOnly);
     } catch (err) {
       console.warn(`[API Retry] Tentativo ${attempt}/${maxAttempts} per '${action}' fallito:`, err.message);
       if (!err.retryable || attempt === maxAttempts) throw err;

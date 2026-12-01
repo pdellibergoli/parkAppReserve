@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { callApi } from './api';
-import { cachedKeys, ensureData, peekData, updateData } from './dataStore';
+import { cachedKeys, ensureData, getEntryState, peekData, updateData } from './dataStore';
 
 // Quanto a lungo un dato è considerato fresco, prima di riaggiornarlo in background.
 // Utenti, posti e comunicazioni cambiano di rado; richieste e priorità ogni giorno.
@@ -46,7 +46,7 @@ export const myRequestsQuery = (userId, page) => query(
 );
 
 export const userHistoryQuery = (userId, fromDate) => query(
-  `history:${userId}`,
+  `history:${userId}:${fromDate || 'all'}`,
   'getRequests',
   { userId, fromDate },
   DAILY_DATA_TTL
@@ -54,7 +54,12 @@ export const userHistoryQuery = (userId, fromDate) => query(
 
 export const prefetch = ({ key, fetcher, ttl }) => ensureData(key, fetcher, ttl).catch(() => {});
 
-export const fetchQuery = ({ key, fetcher, ttl }) => ensureData(key, fetcher, ttl);
+export const fetchQuery = async ({ key, fetcher, ttl }) => {
+  const data = await ensureData(key, fetcher, ttl);
+  const { error } = getEntryState(key);
+  if (data === undefined && error) throw error;
+  return data;
+};
 
 const isSameDay = (first, second) => format(new Date(first), 'yyyy-MM-dd') === format(new Date(second), 'yyyy-MM-dd');
 
