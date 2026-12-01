@@ -343,14 +343,16 @@ const DayRequestsModal = ({ isOpen, onClose, requests, users, selectedDate, onEd
                                     <div className="card-main-info">
                                         {requestUser && <Avatar user={requestUser} />}
                                         <div className="card-details">
-                                            <span className="user-name">
-                                                {requestUser ? `${requestUser.firstName} ${requestUser.lastName}` : 'Utente non trovato'}
+                                            <div className="day-user-header-row">
+                                                <span className="user-name">
+                                                    {requestUser ? `${requestUser.firstName} ${requestUser.lastName}` : 'Utente non trovato'}
+                                                </span>
                                                 {requestUser?.remainingTokens !== undefined && (
-                                                    <span className="user-card-tokens" style={{ marginLeft: '8px', fontSize: '0.85rem', color: 'var(--primary-color)', fontWeight: 600 }}>
+                                                    <span className="user-card-tokens">
                                                         (<TokenIcon size={14} /> {requestUser.remainingTokens} gettoni)
                                                     </span>
                                                 )}
-                                            </span>
+                                            </div>
                                             <div className="parking-spot">
                                                 <span>Stato: </span>
                                                 {isAdminMode ? (

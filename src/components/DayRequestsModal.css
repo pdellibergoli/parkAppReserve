@@ -9,6 +9,7 @@
   /* ---------------------------------- */
 }
 
+.day-bookings-list .booking-card,
 .booking-card {
   display: flex;
   justify-content: space-between;
@@ -17,7 +18,7 @@
   padding: 1rem;
   border-radius: 8px;
   border: 1px solid var(--border-color) !important;
-  gap: 1rem;
+  gap: 0.75rem;
   position: relative;
   overflow: hidden;
   
@@ -26,12 +27,14 @@
   /* ----------------------------------------------- */
 }
 
+.day-bookings-list .card-main-info,
 .card-main-info {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  flex-grow: 1;
+  gap: 0.85rem;
+  flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .day-booking-avatar {
@@ -46,22 +49,53 @@
   flex-shrink: 0; 
 }
 
-.card-details {
+.day-bookings-list .card-details {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.day-bookings-list .day-user-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.45rem;
+  max-width: 100%;
   min-width: 0;
 }
 
-.card-details .user-name {
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis; 
+.day-bookings-list .card-details .user-name {
+  font-weight: 600;
+  font-size: 0.96rem;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: inline;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: initial;
+  overflow: visible;
   color: var(--text-color);
 }
-.card-details .parking-spot {
+
+.day-bookings-list .user-card-tokens {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary-color);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.day-bookings-list .card-details .parking-spot {
   font-size: 0.9rem;
   color: var(--text-color-secondary);
+  margin-top: 2px;
 }
 
 .probability-text {
