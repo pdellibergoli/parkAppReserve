@@ -48,11 +48,14 @@ test('statistiche: priorità ordinate e storico del singolo utente', async ({ pa
 
   const cards = page.locator('.user-stat-card');
   await expect(cards).toHaveCount(5);
-  // Tasso di successo più basso in cima; Mario, con 16 assegnazioni su 21 richieste, è ultimo
+  // Tasso di successo più basso in cima; Mario, con 16 assegnazioni su 21 richieste e limite consecutivi, è ultimo
   await expect(cards.last()).toContainText('Mario Rossi');
+  await expect(cards.last()).toContainText('Consecutivi:');
+  await expect(cards.last()).toContainText('Limite');
 
   await cards.last().click();
   await expect(page.locator('.modal-content')).toContainText('Mario Rossi');
+  await expect(page.locator('.modal-content')).toContainText('Parcheggi consecutivi:');
   await expect(page.locator('.modal-content')).toContainText('Assegnato');
 });
 

@@ -75,6 +75,11 @@
     color: var(--primary-color);
 }
 
+.day-streak-badge.is-limit,
+.day-streak-badge.is-limit strong {
+    color: #ef4444;
+}
+
 .card-actions {
   display: flex;
   gap: 0.5rem;

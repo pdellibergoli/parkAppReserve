@@ -69,12 +69,21 @@ const UserAssignmentsModal = ({
            <div className="summary-stats-grid">
              <div className="stat-box">
                <span className="stat-label">Richieste effettuate: </span>
-               <span className="stat-value">{user.recentRequests}</span>
+               <span className="stat-value">{user.recentRequests ?? user.totalRequests ?? 0}</span>
              </div>
              <div className="stat-box">
                <span className="stat-label">Parcheggi ottenuti: </span>
-               <span className="stat-value highlight">{user.recentAssignments}</span>
+               <span className="stat-value highlight">{user.recentAssignments ?? user.totalAssignments ?? 0}</span>
              </div>
+             {user.consecutiveAssignments !== undefined && (
+               <div className="stat-box">
+                 <span className="stat-label">Parcheggi consecutivi: </span>
+                 <span className={`stat-value ${user.hasConsecutiveLimit ? 'streak-limit-value' : ''}`}>
+                   {user.consecutiveAssignments}/{user.maxConsecutiveAssignments ?? 3}
+                   {user.hasConsecutiveLimit ? ' (limite raggiunto)' : ''}
+                 </span>
+               </div>
+             )}
            </div>
         </div>
         

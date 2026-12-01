@@ -3,7 +3,7 @@ import { addDays, currentHour, formatDay, today } from './dates.js';
 import { sendFailureEmail, sendRulesNotAcceptedEmail, sendSuccessEmail } from './emails.js';
 import { AppError } from './errors.js';
 import { getActiveRegulation } from './regulations.js';
-import { computeUserTokenStats, getUserConsecutiveAssignedDays } from './tokens.js';
+import { computeUserTokenStats, getUserConsecutiveAssignedDays, MAX_CONSECUTIVE_ASSIGNMENTS } from './tokens.js';
 
 export function shuffle(items) {
   const result = [...items];
@@ -42,7 +42,7 @@ export async function sortByPriority(db, requests, day = today(), availableSpace
         ...req,
         _remainingTokens: remainingTokens,
         _consecutiveDays: consecutiveDays,
-        _hasStreak: consecutiveDays >= 3,
+        _hasStreak: consecutiveDays >= MAX_CONSECUTIVE_ASSIGNMENTS,
       };
     })
   );

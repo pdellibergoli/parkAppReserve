@@ -3,6 +3,7 @@ import { AppError } from './errors.js';
 import { countWorkingDays, getQuarterBounds } from './holidays.js';
 
 export const DEFAULT_TOKEN_START_DATE = '2026-01-01';
+export const MAX_CONSECUTIVE_ASSIGNMENTS = 3;
 
 /**
  * Legge la data di partenza del sistema a gettoni impostata dall'amministratore.
@@ -79,6 +80,26 @@ export async function computeUserTokenStats(db, referenceDay = today()) {
     [period.effectiveStart, period.quarterEnd]
   );
 
+  const { rows: streakRows } = await db.query(
+    `SELECT user_id, status
+       FROM parking_requests
+      WHERE requested_date BETWEEN $1 AND $2
+        AND status IN ('assigned', 'not_assigned')
+      ORDER BY user_id, requested_date DESC, request_id DESC`,
+    [period.effectiveStart, period.quarterEnd]
+  );
+
+  const consecutiveByUser = new Map();
+  const stoppedUsers = new Set();
+  for (const row of streakRows) {
+    if (stoppedUsers.has(row.user_id)) continue;
+    if (row.status === 'assigned') {
+      consecutiveByUser.set(row.user_id, (consecutiveByUser.get(row.user_id) || 0) + 1);
+    } else {
+      stoppedUsers.add(row.user_id);
+    }
+  }
+
   const stats = new Map();
   for (const { id, used_tokens, total_requests } of rows) {
     const totalTokens = period.totalWorkingDays;
@@ -86,6 +107,7 @@ export async function computeUserTokenStats(db, referenceDay = today()) {
     const remainingTokens = Math.max(0, totalTokens - usedTokens);
     const totalRequests = total_requests || 0;
     const assignmentPercentage = totalRequests > 0 ? (usedTokens / totalRequests) * 100 : 0;
+    const consecutiveAssignments = consecutiveByUser.get(id) || 0;
 
     stats.set(id, {
       totalTokens,
@@ -94,6 +116,9 @@ export async function computeUserTokenStats(db, referenceDay = today()) {
       totalRequests,
       totalAssignments: usedTokens,
       assignmentPercentage: Math.round(assignmentPercentage * 10) / 10,
+      consecutiveAssignments,
+      maxConsecutiveAssignments: MAX_CONSECUTIVE_ASSIGNMENTS,
+      hasConsecutiveLimit: consecutiveAssignments >= MAX_CONSECUTIVE_ASSIGNMENTS,
       quarterNumber: period.quarterNumber,
       year: period.year,
       effectiveStart: period.effectiveStart,

@@ -240,6 +240,19 @@ const MainLayout = () => {
                                         <TokenIcon size={17} /> Gettoni: <strong>{currentUserStats.remainingTokens}</strong> <small>/ {currentUserStats.totalTokens || 0}</small>
                                     </p>
                                 )}
+                                {currentUserStats?.consecutiveAssignments !== undefined && (
+                                    <p
+                                        className={`user-streak-detail ${currentUserStats.hasConsecutiveLimit ? 'is-limit' : ''}`}
+                                        title={
+                                            currentUserStats.hasConsecutiveLimit
+                                                ? 'Hai raggiunto 3 parcheggi consecutivi: priorità ridotta alla prossima assegnazione (salvo posti eccedenti).'
+                                                : 'Parcheggi ottenuti consecutivamente nel trimestre senza esclusioni intermedie.'
+                                        }
+                                    >
+                                        Consecutivi: <strong>{currentUserStats.consecutiveAssignments}</strong> <small>/ {currentUserStats.maxConsecutiveAssignments ?? 3}</small>
+                                        {currentUserStats.hasConsecutiveLimit && <span className="user-streak-limit-pill">Limite</span>}
+                                    </p>
+                                )}
                             </div>
                             <hr />
                             <button 
