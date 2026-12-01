@@ -223,7 +223,7 @@ const StatsPage = () => {
     try {
       const fromDate = config?.effectiveStart || '2026-01-01';
       const requests = await fetchQuery(userHistoryQuery(userId, fromDate));
-      setAssignmentsForModal(requests.filter(r => r.status !== 'cancelled_by_user'));
+      setAssignmentsForModal(requests.filter(r => r.status === 'assigned' || r.status === 'not_assigned'));
       setIsDetailsModalOpen(true);
     } catch (err) {
       alert("Errore nel recupero dello storico utente: " + err.message);
@@ -416,6 +416,8 @@ const StatsPage = () => {
         userAssignments={assignmentsForModal}
         spaceMap={spaceMap}
         windowDays={priorityWindowDays}
+        periodStart={config?.effectiveStart}
+        periodEnd={config?.quarterEnd}
         canDeleteUser={loggedInUser?.isAdmin && selectedUserForModal?.id !== loggedInUser?.id}
         onDeleteUser={() => {
           setIsDetailsModalOpen(false);

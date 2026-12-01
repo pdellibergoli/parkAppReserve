@@ -3,6 +3,27 @@ import { FaTrashAlt } from 'react-icons/fa';
 import Modal from './Modal';
 import './UserAssignmentsModal.css';
 
+const romeDayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Rome',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const toRomeDay = (value) => {
+  if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return romeDayFormatter.format(date);
+};
+
+const formatIsoDay = (isoDay) => {
+  if (!isoDay) return '';
+  const [y, m, d] = isoDay.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : isoDay;
+};
+
 const UserAssignmentsModal = ({
   isOpen,
   onClose,
@@ -10,38 +31,41 @@ const UserAssignmentsModal = ({
   userAssignments,
   spaceMap,
   windowDays = 30,
+  periodStart,
+  periodEnd,
   canDeleteUser = false,
   onDeleteUser,
 }) => {
-  const { startDate, today, filteredRequests } = useMemo(() => {
-    const dToday = new Date();
-    dToday.setHours(23, 59, 59, 999);
+  const { startDay, endDay, filteredRequests } = useMemo(() => {
+    let start = periodStart || '';
+    let end = periodEnd || '';
 
-    const getStartDate = (days) => {
-      let date = new Date();
-      date.setHours(0, 0, 0, 0);
+    if (!start || !end) {
+      const dEnd = new Date();
+      const dStart = new Date();
+      dStart.setHours(0, 0, 0, 0);
       let count = 0;
-      while (count < days) {
-        date.setDate(date.getDate() - 1);
-        const dayOfWeek = date.getDay();
+      while (count < windowDays) {
+        dStart.setDate(dStart.getDate() - 1);
+        const dayOfWeek = dStart.getDay();
         if (dayOfWeek !== 0 && dayOfWeek !== 6) count++;
       }
-      return date;
-    };
+      start = toRomeDay(dStart);
+      end = toRomeDay(dEnd);
+    }
 
-    const dStart = getStartDate(windowDays);
+    const processedStatuses = new Set(['assigned', 'not_assigned']);
 
-    const relevantStatuses = new Set(['assigned', 'not_assigned', 'pending']);
-    
     const filtered = [...userAssignments]
       .filter(req => {
-        const reqDate = new Date(req.requestedDate);
-        return reqDate >= dStart && reqDate <= dToday && relevantStatuses.has(req.status);
+        if (!processedStatuses.has(req.status)) return false;
+        const reqDay = toRomeDay(req.requestedDate);
+        return reqDay && reqDay >= start && reqDay <= end;
       })
       .sort((a, b) => new Date(b.requestedDate) - new Date(a.requestedDate));
 
-    return { startDate: dStart, today: dToday, filteredRequests: filtered };
-  }, [userAssignments, windowDays]);
+    return { startDay: start, endDay: end, filteredRequests: filtered };
+  }, [userAssignments, windowDays, periodStart, periodEnd]);
 
   if (!user) return null;
 
@@ -55,15 +79,13 @@ const UserAssignmentsModal = ({
     }
   };
 
-  const formatDate = (date) => date.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Storico: ${user.firstName} ${user.lastName}`}>
       <div className="user-assignments-container">
         <div className="user-summary">
            <p className="period-label">Periodo di riferimento ({windowDays} gg lavorativi):</p>
            <p className="period-dates">
-             Dal <strong>{formatDate(startDate)}</strong> al <strong>{formatDate(today)}</strong>
+             Dal <strong>{formatIsoDay(startDay)}</strong> al <strong>{formatIsoDay(endDay)}</strong>
            </p>
            
            <div className="summary-stats-grid">

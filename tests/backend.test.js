@@ -238,7 +238,7 @@ describe('priorità e assegnazione', () => {
     assert.match(mailsTo('fortunato@test.local').at(-1).subject, /Esito Richiesta/);
   });
 
-  it('il conteggio ignora ciò che è fuori trimestre e le richieste annullate', async () => {
+  it('il conteggio ignora ciò che è fuori trimestre, le richieste annullate e quelle pending future', async () => {
     await addUser('u1');
     await addRequest('dentro1', 'u1', '2026-03-02', 'assigned', 'p1');
     await addHistory('u1', '2026-03-02');
@@ -252,9 +252,9 @@ describe('priorità e assegnazione', () => {
     const [user] = await handleAction('getUsersWithPriority');
 
     assert.equal(user.recentAssignments, 1);
-    assert.equal(user.recentRequests, 3);
+    assert.equal(user.recentRequests, 2);
     assert.equal(user.usedTokens, 1);
-    assert.equal(user.totalRequests, 3);
+    assert.equal(user.totalRequests, 2);
     assert.equal(user.remainingTokens, user.totalTokens - 1);
   });
 

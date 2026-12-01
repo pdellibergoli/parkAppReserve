@@ -75,7 +75,7 @@ export async function computeUserTokenStats(db, referenceDay = today()) {
             (SELECT count(*)::int FROM parking_requests r
               WHERE r.user_id = u.id
                 AND r.requested_date BETWEEN $1 AND $2
-                AND r.status IN ('assigned', 'not_assigned', 'pending')) AS total_requests
+                AND r.status IN ('assigned', 'not_assigned')) AS total_requests
        FROM users u`,
     [period.effectiveStart, period.quarterEnd]
   );
