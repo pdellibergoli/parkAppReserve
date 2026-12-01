@@ -87,24 +87,42 @@ const StatsPage = () => {
   const sortedUserStats = useMemo(() => {
     if (!usersWithPriority.length) return [];
 
-    const stats = usersWithPriority.map(u => ({
-      user: u,
-      remainingTokens: u.remainingTokens ?? 0,
-      totalTokens: u.totalTokens || priorityWindowDays,
-      usedTokens: u.usedTokens ?? 0,
-      totalAssignments: u.totalAssignments ?? u.recentAssignments ?? 0,
-      totalRequests: u.totalRequests ?? u.recentRequests ?? 0,
-      fullName: `${u.firstName} ${u.lastName || ''}`.trim()
-    }));
+    const stats = usersWithPriority.map(u => {
+      const consecutiveAssignments = u.consecutiveAssignments ?? 0;
+      const maxConsecutiveAssignments = u.maxConsecutiveAssignments ?? 3;
+      const hasConsecutiveLimit = u.hasConsecutiveLimit ?? (consecutiveAssignments >= maxConsecutiveAssignments);
+      return {
+        user: u,
+        remainingTokens: u.remainingTokens ?? 0,
+        totalTokens: u.totalTokens || priorityWindowDays,
+        usedTokens: u.usedTokens ?? 0,
+        totalAssignments: u.totalAssignments ?? u.recentAssignments ?? 0,
+        totalRequests: u.totalRequests ?? u.recentRequests ?? 0,
+        consecutiveAssignments,
+        maxConsecutiveAssignments,
+        hasConsecutiveLimit,
+        fullName: `${u.firstName} ${u.lastName || ''}`.trim()
+      };
+    });
 
-    // Ordinamento: chi ha più gettoni ha la priorità più alta (in cima)
-    const sorted = [...stats].sort((a, b) => b.remainingTokens - a.remainingTokens);
+    // Ordinamento: prima chi è sotto il limite di 3 consecutivi, poi chi ha più gettoni rimanenti
+    const sorted = [...stats].sort((a, b) => {
+      if (a.hasConsecutiveLimit !== b.hasConsecutiveLimit) {
+        return a.hasConsecutiveLimit ? 1 : -1;
+      }
+      return b.remainingTokens - a.remainingTokens;
+    });
 
-    // Previsione della probabilità di assegnazione basata su saldo gettoni e posizione concorrenziale
+    // Previsione della probabilità di assegnazione basata su saldo gettoni, consecutivi e posizione concorrenziale
     return sorted.map((item, index) => {
       const remaining = item.remainingTokens;
       const total = item.totalTokens;
-      const higherCount = sorted.filter(s => s.remainingTokens > remaining).length;
+      const higherCount = sorted.filter(s => {
+        if (item.hasConsecutiveLimit) {
+          return !s.hasConsecutiveLimit || s.remainingTokens > remaining;
+        }
+        return !s.hasConsecutiveLimit && s.remainingTokens > remaining;
+      }).length;
       const tokenRatio = total > 0 ? remaining / total : 0;
 
       let prob;
@@ -116,6 +134,10 @@ const StatsPage = () => {
         const deficit = higherCount - totalSpaces + 1;
         const base = Math.max(15, 80 - (deficit * 8));
         prob = Math.round(base * 0.7 + (tokenRatio * 100) * 0.3);
+      }
+
+      if (item.hasConsecutiveLimit && higherCount >= totalSpaces) {
+        prob = Math.min(prob, 30);
       }
 
       const probability = Math.min(99, Math.max(5, prob));
@@ -201,7 +223,7 @@ const StatsPage = () => {
     try {
       const fromDate = config?.effectiveStart || '2026-01-01';
       const requests = await fetchQuery(userHistoryQuery(userId, fromDate));
-      setAssignmentsForModal(requests.filter(r => r.status !== 'cancelled_by_user'));
+      setAssignmentsForModal(requests.filter(r => r.status === 'assigned' || r.status === 'not_assigned'));
       setIsDetailsModalOpen(true);
     } catch (err) {
       alert("Errore nel recupero dello storico utente: " + err.message);
@@ -271,7 +293,8 @@ const StatsPage = () => {
               </div>
               <p className="token-banner-desc">
                 Ogni utente riceve 1 gettone per giorno lavorativo nel Canton Ticino (esclusi sab/dom e 15 festività ufficiali). 
-                Ad ogni parcheggio assegnato viene scalato 1 gettone. I gettoni si ricaricano ogni 3 mesi.
+                Ad ogni parcheggio assegnato viene scalato 1 gettone. I gettoni si ricaricano ogni 3 mesi. 
+                Chi ottiene 3 parcheggi consecutivi ha priorità ridotta alla richiesta successiva (salvo posti eccedenti).
               </p>
               <p className="token-banner-dates">
                 Data di partenza configurata: <strong>{configuredStartLabel || 'Inizio anno'}</strong> | Giorni lavorativi periodo: <strong>{priorityWindowDays} gettoni</strong>.
@@ -288,7 +311,7 @@ const StatsPage = () => {
         </div>
 
         <h2>Graduatoria Priorità (Gettoni Rimanenti)</h2>
-        <p className="subtitle">Chi ha più gettoni rimanenti ottiene per primo il parcheggio.</p>
+        <p className="subtitle">Chi ha più gettoni rimanenti (e meno di 3 parcheggi consecutivi) ottiene per primo il parcheggio.</p>
         
         <div className="stats-grid">
           {sortedUserStats.map((userData) => {
@@ -344,6 +367,38 @@ const StatsPage = () => {
                   <span>Assegnati (trimestre):</span>
                   <strong>{userData.totalAssignments}</strong>
                 </div>
+                <div
+                  className="priority-row priority-row-streak"
+                  title={
+                    userData.hasConsecutiveLimit
+                      ? `${userData.consecutiveAssignments} parcheggi consecutivi ottenuti: limite di ${userData.maxConsecutiveAssignments} raggiunto. Alla prossima assegnazione avrà priorità ridotta (salvo posti eccedenti).`
+                      : `${userData.consecutiveAssignments} su ${userData.maxConsecutiveAssignments} parcheggi consecutivi ottenuti senza esclusioni intermedie.`
+                  }
+                >
+                  <span>Consecutivi:</span>
+                  <span
+                    className={`streak-indicator ${
+                      userData.hasConsecutiveLimit
+                        ? 'streak-limit'
+                        : userData.consecutiveAssignments > 0
+                          ? 'streak-active'
+                          : 'streak-zero'
+                    }`}
+                  >
+                    <span className="streak-dots" aria-hidden="true">
+                      {Array.from({ length: userData.maxConsecutiveAssignments }).map((_, dotIdx) => (
+                        <span
+                          key={dotIdx}
+                          className={`streak-dot ${dotIdx < userData.consecutiveAssignments ? 'filled' : ''}`}
+                        />
+                      ))}
+                    </span>
+                    <strong className="streak-count">
+                      {userData.consecutiveAssignments}/{userData.maxConsecutiveAssignments}
+                    </strong>
+                    {userData.hasConsecutiveLimit && <span className="streak-limit-tag">Limite</span>}
+                  </span>
+                </div>
               </div>
               <div className="card-body">
                 <p className="click-details-text">Clicca per storico completo</p>
@@ -361,6 +416,8 @@ const StatsPage = () => {
         userAssignments={assignmentsForModal}
         spaceMap={spaceMap}
         windowDays={priorityWindowDays}
+        periodStart={config?.effectiveStart}
+        periodEnd={config?.quarterEnd}
         canDeleteUser={loggedInUser?.isAdmin && selectedUserForModal?.id !== loggedInUser?.id}
         onDeleteUser={() => {
           setIsDetailsModalOpen(false);

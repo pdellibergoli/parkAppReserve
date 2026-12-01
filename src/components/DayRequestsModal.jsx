@@ -122,6 +122,10 @@ const DayRequestsModal = ({ isOpen, onClose, requests, users, selectedDate, onEd
             
             const userA = activeUsersList.find(u => u.id === a.userId);
             const userB = activeUsersList.find(u => u.id === b.userId);
+            const limitA = Boolean(userA?.hasConsecutiveLimit);
+            const limitB = Boolean(userB?.hasConsecutiveLimit);
+            if (limitA !== limitB) return limitA ? 1 : -1;
+
             const tokensA = userA?.remainingTokens ?? 0;
             const tokensB = userB?.remainingTokens ?? 0;
             return tokensB - tokensA; 
@@ -367,7 +371,13 @@ const DayRequestsModal = ({ isOpen, onClose, requests, users, selectedDate, onEd
                                             </div>
                                             {showProbability && (
                                                 <span className="probability-text">
-                                                    Gettoni disponibili: <strong>{requestUser?.remainingTokens ?? 0}</strong> {requestUser?.totalTokens ? `/ ${requestUser.totalTokens}` : ''}
+                                                    Gettoni: <strong>{requestUser?.remainingTokens ?? 0}</strong>{requestUser?.totalTokens ? `/${requestUser.totalTokens}` : ''}
+                                                    {requestUser?.consecutiveAssignments !== undefined && (
+                                                        <span className={`day-streak-badge ${requestUser.hasConsecutiveLimit ? 'is-limit' : ''}`}>
+                                                            {' · '}Consecutivi: <strong>{requestUser.consecutiveAssignments}/{requestUser.maxConsecutiveAssignments ?? 3}</strong>
+                                                            {requestUser.hasConsecutiveLimit ? ' (limite)' : ''}
+                                                        </span>
+                                                    )}
                                                 </span>
                                             )}
                                         </div>

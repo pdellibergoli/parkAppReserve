@@ -238,7 +238,7 @@ describe('priorità e assegnazione', () => {
     assert.match(mailsTo('fortunato@test.local').at(-1).subject, /Esito Richiesta/);
   });
 
-  it('il conteggio ignora ciò che è fuori trimestre e le richieste annullate', async () => {
+  it('il conteggio ignora ciò che è fuori trimestre, le richieste annullate e quelle pending future', async () => {
     await addUser('u1');
     await addRequest('dentro1', 'u1', '2026-03-02', 'assigned', 'p1');
     await addHistory('u1', '2026-03-02');
@@ -252,9 +252,9 @@ describe('priorità e assegnazione', () => {
     const [user] = await handleAction('getUsersWithPriority');
 
     assert.equal(user.recentAssignments, 1);
-    assert.equal(user.recentRequests, 3);
+    assert.equal(user.recentRequests, 2);
     assert.equal(user.usedTokens, 1);
-    assert.equal(user.totalRequests, 3);
+    assert.equal(user.totalRequests, 2);
     assert.equal(user.remainingTokens, user.totalTokens - 1);
   });
 
@@ -1075,6 +1075,42 @@ describe('sistema a gettoni e festività ticinesi', () => {
     await addRequest('req_rejected', 'u_mondays', '2026-03-23', 'not_assigned');
     const streakAfterRejection = await getUserConsecutiveAssignedDays(db(), 'u_mondays', '2026-03-30');
     assert.equal(streakAfterRejection, 0);
+  });
+
+  it('espone i parcheggi consecutivi e il flag limite in getUsersWithPriority', async () => {
+    await addUser('u_consec_3');
+    await addUser('u_consec_1');
+    await addUser('u_consec_0');
+    await addSpace('space_c');
+
+    // u_consec_3: 3 assegnazioni consecutive (non interrotte)
+    for (const d of ['2026-03-02', '2026-03-04', '2026-03-06']) {
+      await addRequest(`rc3_${d}`, 'u_consec_3', d, 'assigned', 'space_c');
+    }
+
+    // u_consec_1: 1 assegnazione dopo una non assegnazione
+    await addRequest('rc1_1', 'u_consec_1', '2026-03-02', 'assigned', 'space_c');
+    await addRequest('rc1_2', 'u_consec_1', '2026-03-03', 'not_assigned');
+    await addRequest('rc1_3', 'u_consec_1', '2026-03-05', 'assigned', 'space_c');
+
+    // u_consec_0: ultima richiesta non assegnata -> serie azzerata
+    await addRequest('rc0_1', 'u_consec_0', '2026-03-02', 'assigned', 'space_c');
+    await addRequest('rc0_2', 'u_consec_0', '2026-03-03', 'not_assigned');
+
+    const priorities = await handleAction('getUsersWithPriority', { referenceDay: '2026-03-10' });
+    const p3 = priorities.find((u) => u.id === 'u_consec_3');
+    const p1 = priorities.find((u) => u.id === 'u_consec_1');
+    const p0 = priorities.find((u) => u.id === 'u_consec_0');
+
+    assert.equal(p3.consecutiveAssignments, 3);
+    assert.equal(p3.maxConsecutiveAssignments, 3);
+    assert.equal(p3.hasConsecutiveLimit, true);
+
+    assert.equal(p1.consecutiveAssignments, 1);
+    assert.equal(p1.hasConsecutiveLimit, false);
+
+    assert.equal(p0.consecutiveAssignments, 0);
+    assert.equal(p0.hasConsecutiveLimit, false);
   });
 });
 

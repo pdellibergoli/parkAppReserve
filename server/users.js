@@ -3,7 +3,7 @@ import { hashPassword } from './auth.js';
 import { CONFIG } from './config.js';
 import { AppError } from './errors.js';
 import { userToApi } from './mappers.js';
-import { computeUserTokenStats } from './tokens.js';
+import { computeUserTokenStats, MAX_CONSECUTIVE_ASSIGNMENTS } from './tokens.js';
 
 export async function getAllUsers(db) {
   const { rows } = await db.query('SELECT * FROM users ORDER BY id');
@@ -62,6 +62,9 @@ export async function getUsersWithPriority(ctx, payload = {}) {
       totalRequests: 0,
       totalAssignments: 0,
       assignmentPercentage: 0,
+      consecutiveAssignments: 0,
+      maxConsecutiveAssignments: MAX_CONSECUTIVE_ASSIGNMENTS,
+      hasConsecutiveLimit: false,
     };
     return {
       ...user,
