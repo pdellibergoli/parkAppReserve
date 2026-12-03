@@ -131,11 +131,16 @@ export async function computeUserTokenStats(db, referenceDay = today()) {
 
 /**
  * Calcola quante richieste personali consecutive precedenti a targetDay
- * l'utente ha ottenuto con stato 'assigned' (senza un 'not_assigned' in mezzo).
+ * l'utente ha ottenuto con stato 'assigned' (senza un 'not_assigned' in mezzo),
+ * a partire dall'inizio effettivo del periodo del sistema a gettoni (`effectiveStart`).
  */
-export async function getUserConsecutiveAssignedDays(db, userId, targetDay) {
+export async function getUserConsecutiveAssignedDays(db, userId, targetDay, effectiveStart = null) {
   const day = toDay(targetDay);
-  const bounds = getQuarterBounds(day);
+  const startDay = effectiveStart
+    ? toDay(effectiveStart)
+    : (await getTokenPeriodInfo(db, day)).effectiveStart;
+
+  if (startDay >= day) return 0;
 
   const { rows } = await db.query(
     `SELECT status, requested_date
@@ -144,9 +149,8 @@ export async function getUserConsecutiveAssignedDays(db, userId, targetDay) {
         AND requested_date < $2
         AND requested_date >= $3
         AND status IN ('assigned', 'not_assigned')
-      ORDER BY requested_date DESC, request_id DESC
-      LIMIT 10`,
-    [userId, day, bounds.start]
+      ORDER BY requested_date DESC, request_id DESC`,
+    [userId, day, startDay]
   );
 
   let consecutive = 0;

@@ -1112,6 +1112,41 @@ describe('sistema a gettoni e festività ticinesi', () => {
     assert.equal(p0.consecutiveAssignments, 0);
     assert.equal(p0.hasConsecutiveLimit, false);
   });
+
+  it('i 3 parcheggi consecutivi rispettano token_system_start_date e ignorano assegnazioni precedenti', async () => {
+    await addUser('admin_start', { isAdmin: true });
+    await addUser('u_more_tokens');
+    await addUser('u_less_tokens');
+    await addSpace('space_start');
+
+    try {
+      await handleAction('setTokenStartDate', { startDate: '2026-03-10', actorId: 'admin_start' });
+
+      // u_more_tokens aveva 3 assegnazioni consecutive PRIMA della data di partenza (10/03)
+      for (const d of ['2026-03-02', '2026-03-03', '2026-03-04']) {
+        await addRequest(`old_${d}`, 'u_more_tokens', d, 'assigned', 'space_start');
+      }
+
+      // u_less_tokens ha già consumato 1 gettone DOPO la data di partenza
+      await addRequest('new_1', 'u_less_tokens', '2026-03-10', 'assigned', 'space_start');
+
+      // Le assegnazioni precedenti a token_system_start_date non devono contare nello streak
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_more_tokens', TOMORROW), 0);
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_less_tokens', TOMORROW), 1);
+
+      await addRequest('req_more', 'u_more_tokens', TOMORROW, 'pending');
+      await addRequest('req_less', 'u_less_tokens', TOMORROW, 'pending');
+
+      await processPendingRequests();
+
+      // u_more_tokens ha più gettoni e non è penalizzato da vecchie assegnazioni pre-startDate
+      assert.equal((await statusOf('req_more')).status, 'assigned');
+      assert.equal((await statusOf('req_less')).status, 'not_assigned');
+    } finally {
+      await handleAction('setTokenStartDate', { startDate: '2026-01-01', actorId: 'admin_start' });
+    }
+  });
 });
+
 
 
