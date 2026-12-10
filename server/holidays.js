@@ -99,6 +99,151 @@ export function getQuarterBounds(day) {
 }
 
 /**
+ * Aggiunge `monthsToAdd` mesi (anche negativi) a una data 'yyyy-MM-dd',
+ * limitando il giorno all'ultimo giorno valido del mese di destinazione.
+ */
+export function addMonthsClamped(day, monthsToAdd) {
+  const [y, m, d] = day.split('-').map(Number);
+  const totalMonths = (y * 12 + (m - 1)) + monthsToAdd;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonthIndex = ((totalMonths % 12) + 12) % 12; // 0..11
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, lastDayOfTargetMonth);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${targetYear}-${pad(targetMonthIndex + 1)}-${pad(clampedDay)}`;
+}
+
+/**
+ * Calcola i limiti del periodo di `periodMonths` mesi che contiene `day`,
+ * ancorato a `anchorStartDate` (es. data di partenza del sistema a gettoni).
+ * Per anchorStartDate='2026-01-01' e periodMonths=3 coincide esattamente con i trimestri solari.
+ */
+export function getPeriodBounds(day, anchorStartDate = '2026-01-01', periodMonths = 3) {
+  const months = Math.max(1, Math.trunc(Number(periodMonths)) || 3);
+  const anchor = anchorStartDate || '2026-01-01';
+
+  const [yDay, mDay] = day.split('-').map(Number);
+  const [yAnchor, mAnchor] = anchor.split('-').map(Number);
+  const diffMonths = (yDay - yAnchor) * 12 + (mDay - mAnchor);
+  let periodIndex = Math.floor(diffMonths / months);
+
+  let start = addMonthsClamped(anchor, periodIndex * months);
+  let nextStart = addMonthsClamped(anchor, (periodIndex + 1) * months);
+
+  while (day < start) {
+    periodIndex -= 1;
+    nextStart = start;
+    start = addMonthsClamped(anchor, periodIndex * months);
+  }
+  while (day >= nextStart) {
+    periodIndex += 1;
+    start = nextStart;
+    nextStart = addMonthsClamped(anchor, (periodIndex + 1) * months);
+  }
+
+  const end = addDays(nextStart, -1);
+  const quarterInfo = getQuarterBounds(day);
+
+  return {
+    start,
+    end,
+    startDay: start,
+    endDay: end,
+    periodIndex,
+    periodMonths: months,
+    year: Number(start.slice(0, 4)),
+    quarter: quarterInfo.quarter,
+  };
+}
+
+function dayToUtcMs(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function mondayOfWeek(day) {
+  const dow = new Date(dayToUtcMs(day)).getUTCDay(); // 0=Dom..6=Sab
+  const offsetToMonday = (dow + 6) % 7;
+  return addDays(day, -offsetToMonday);
+}
+
+/**
+ * Restituisce i limiti (start, end, effectiveStart) della finestra di reset
+ * delle assegnazioni consecutive contenente `day`.
+ */
+export function getConsecutiveResetBounds(day, resetPeriod = 'quarterly', anchorStartDate = '2026-01-01', tokenPeriodBounds = null) {
+  const anchor = anchorStartDate || '2026-01-01';
+  const year = Number(day.slice(0, 4));
+  const month = Number(day.slice(5, 7));
+  const pad = (n) => String(n).padStart(2, '0');
+  const lastDayOfMonth = (y, m) => `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+
+  let start;
+  let end;
+
+  switch (resetPeriod) {
+    case 'weekly': {
+      start = mondayOfWeek(day);
+      end = addDays(start, 6);
+      break;
+    }
+    case 'biweekly': {
+      const anchorMon = mondayOfWeek(anchor);
+      const dayMon = mondayOfWeek(day);
+      const diffDays = Math.round((dayToUtcMs(dayMon) - dayToUtcMs(anchorMon)) / 86400000);
+      const blockIndex = Math.floor(diffDays / 14);
+      start = addDays(anchorMon, blockIndex * 14);
+      end = addDays(start, 13);
+      break;
+    }
+    case 'monthly': {
+      start = `${year}-${pad(month)}-01`;
+      end = lastDayOfMonth(year, month);
+      break;
+    }
+    case 'bimonthly': {
+      const startMonth = Math.floor((month - 1) / 2) * 2 + 1;
+      const endMonth = startMonth + 1;
+      start = `${year}-${pad(startMonth)}-01`;
+      end = lastDayOfMonth(year, endMonth);
+      break;
+    }
+    case 'semiannual': {
+      const isFirstHalf = month <= 6;
+      start = isFirstHalf ? `${year}-01-01` : `${year}-07-01`;
+      end = isFirstHalf ? `${year}-06-30` : `${year}-12-31`;
+      break;
+    }
+    case 'annual': {
+      start = `${year}-01-01`;
+      end = `${year}-12-31`;
+      break;
+    }
+    case 'token_period': {
+      const bounds = tokenPeriodBounds || getPeriodBounds(day, anchor, 3);
+      start = bounds.start;
+      end = bounds.end;
+      break;
+    }
+    case 'never': {
+      start = anchor;
+      end = '9999-12-31';
+      break;
+    }
+    case 'quarterly':
+    default: {
+      const q = getQuarterBounds(day);
+      start = q.start;
+      end = q.end;
+      break;
+    }
+  }
+
+  const effectiveStart = anchor > start ? anchor : start;
+  return { start, end, effectiveStart };
+}
+
+/**
  * Conta il numero di giorni lavorativi compresi tra startDay ed endDay inclusi.
  */
 export function countWorkingDays(startDay, endDay) {

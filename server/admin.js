@@ -8,7 +8,12 @@ import { AppError } from './errors.js';
 import { requestToApi } from './mappers.js';
 import { getActiveRegulation } from './regulations.js';
 import { cancelAssignmentAndReassign } from './requests.js';
-import { getTokenPeriodInfo, setTokenSystemStartDate } from './tokens.js';
+import {
+  getSystemSettings as readSystemSettings,
+  getTokenPeriodInfo,
+  setTokenSystemStartDate,
+  updateSystemSettings as writeSystemSettings,
+} from './tokens.js';
 
 export async function adminCancelAllRequestsForDate(ctx, { date }) {
   if (!date) throw new AppError('Data non fornita.');
@@ -112,12 +117,7 @@ export async function adminAssignParckingForDate(ctx, { date, userId, spaceId })
   };
 }
 
-export async function getTokenConfig(ctx, payload = {}) {
-  const referenceDay = payload?.referenceDay || payload?.targetDate || payload?.date;
-  return getTokenPeriodInfo(ctx.db, referenceDay);
-}
-
-export async function setTokenStartDate(ctx, { startDate, actorId, userId }) {
+async function assertAdmin(ctx, actorId, userId) {
   const adminId = actorId || userId;
   if (adminId) {
     const { rows } = await ctx.db.query('SELECT is_admin FROM users WHERE id = $1', [adminId]);
@@ -125,6 +125,35 @@ export async function setTokenStartDate(ctx, { startDate, actorId, userId }) {
   } else if (!ctx.user?.is_admin) {
     throw new AppError('Azione riservata agli amministratori.');
   }
+}
+
+export async function getTokenConfig(ctx, payload = {}) {
+  const referenceDay = payload?.referenceDay || payload?.targetDate || payload?.date;
+  return getTokenPeriodInfo(ctx.db, referenceDay);
+}
+
+export async function getSystemSettings(ctx, payload = {}) {
+  const referenceDay = payload?.referenceDay || payload?.targetDate || payload?.date;
+  const settings = await readSystemSettings(ctx.db);
+  const config = await getTokenPeriodInfo(ctx.db, referenceDay, settings);
+  return { settings, config };
+}
+
+export async function updateSystemSettings(ctx, payload = {}) {
+  const { actorId, userId, referenceDay, ...patch } = payload;
+  await assertAdmin(ctx, actorId, userId);
+
+  const settings = await writeSystemSettings(ctx.db, patch);
+  const config = await getTokenPeriodInfo(ctx.db, referenceDay || today(), settings);
+  return {
+    message: 'Impostazioni di sistema salvate con successo.',
+    settings,
+    config,
+  };
+}
+
+export async function setTokenStartDate(ctx, { startDate, actorId, userId }) {
+  await assertAdmin(ctx, actorId, userId);
 
   const newDate = await setTokenSystemStartDate(ctx.db, startDate);
   const info = await getTokenPeriodInfo(ctx.db, newDate);

@@ -1,6 +1,13 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { format, addMonths, subMonths } from 'date-fns';
 import { getTextColor } from '../utils/colors';
+import {
+  formatIsoDay,
+  formatPeriodDuration,
+  formatPeriodTitle,
+  getResetPeriodShortLabel,
+} from '../utils/settingsLabels';
 import { fetchQuery, prioritiesQuery, referenceQuery, tokenConfigQuery, userHistoryQuery } from '../services/queries';
 import { useQuery } from '../hooks/useQuery';
 import { useAuth } from '../context/useAuth';
@@ -43,11 +50,6 @@ const StatsPage = () => {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedUserForModal, setSelectedUserForModal] = useState(null);
   const [assignmentsForModal, setAssignmentsForModal] = useState([]);
-
-  // Modale admin configurazione data di partenza
-  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-  const [startDateInput, setStartDateInput] = useState('');
-  const [configSaving, setConfigSaving] = useState(false);
 
   // Modale admin cancellazione utente
   const [userToDelete, setUserToDelete] = useState(null);
@@ -165,54 +167,33 @@ const StatsPage = () => {
     });
   }, [usersWithPriority, priorityWindowDays, totalSpaces]);
 
-  const handlePrevQuarter = () => {
+  const periodMonths = config?.tokenPeriodMonths || 3;
+  const maxConsecutive = config?.maxConsecutiveAssignments ?? 3;
+  const consecutiveResetPeriod = config?.consecutiveResetPeriod || 'quarterly';
+  const breakStreakOnNotAssigned = config?.breakStreakOnNotAssigned ?? true;
+
+  const handlePrevPeriod = () => {
     try {
-      const cur = new Date(selectedDate);
-      const prev = subMonths(cur, 3);
+      const cur = new Date(`${selectedDate}T12:00:00`);
+      const prev = subMonths(cur, periodMonths);
       setSelectedDate(format(prev, 'yyyy-MM-dd'));
     } catch {
-      setSelectedDate(format(subMonths(new Date(), 3), 'yyyy-MM-dd'));
+      setSelectedDate(format(subMonths(new Date(), periodMonths), 'yyyy-MM-dd'));
     }
   };
 
-  const handleNextQuarter = () => {
+  const handleNextPeriod = () => {
     try {
-      const cur = new Date(selectedDate);
-      const next = addMonths(cur, 3);
+      const cur = new Date(`${selectedDate}T12:00:00`);
+      const next = addMonths(cur, periodMonths);
       setSelectedDate(format(next, 'yyyy-MM-dd'));
     } catch {
-      setSelectedDate(format(addMonths(new Date(), 3), 'yyyy-MM-dd'));
+      setSelectedDate(format(addMonths(new Date(), periodMonths), 'yyyy-MM-dd'));
     }
   };
 
-  const handleCurrentQuarter = () => {
+  const handleCurrentPeriod = () => {
     setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
-  };
-
-  const handleOpenConfigModal = () => {
-    setStartDateInput(config?.configuredStartDate || config?.startDate || '2026-01-01');
-    setIsConfigModalOpen(true);
-  };
-
-  const handleSaveStartDate = async (e) => {
-    if (e) e.preventDefault();
-    if (!startDateInput) return;
-    setConfigSaving(true);
-    try {
-      const response = await callApi('setTokenStartDate', { 
-        startDate: startDateInput, 
-        actorId: loggedInUser?.id,
-        userId: loggedInUser?.id
-      });
-      alert(response.message);
-      setIsConfigModalOpen(false);
-      setSelectedDate(startDateInput);
-      window.location.reload();
-    } catch (err) {
-      alert(`Errore: ${err.message}`);
-    } finally {
-      setConfigSaving(false);
-    }
   };
 
   const handleOpenDetailsModal = async (userData) => {
@@ -236,11 +217,11 @@ const StatsPage = () => {
   if (loading) return <div className="loading-container"><div className="spinner"></div></div>;
   if (error) return <p className="error-message">{error}</p>;
 
-  const quarterNumber = config?.quarterNumber || 4;
-  const quarterYear = config?.year || new Date().getFullYear();
-  const quarterStartLabel = config?.quarterStart ? format(new Date(config.quarterStart), 'dd/MM/yyyy') : '';
-  const quarterEndLabel = config?.quarterEnd ? format(new Date(config.quarterEnd), 'dd/MM/yyyy') : '';
-  const configuredStartLabel = config?.configuredStartDate ? format(new Date(config.configuredStartDate), 'dd/MM/yyyy') : '';
+  const periodTitle = formatPeriodTitle(config);
+  const periodStartLabel = formatIsoDay(config?.periodStart || config?.quarterStart);
+  const periodEndLabel = formatIsoDay(config?.periodEnd || config?.quarterEnd);
+  const configuredStartLabel = formatIsoDay(config?.configuredStartDate || config?.startDate);
+  const resetShortLabel = getResetPeriodShortLabel(consecutiveResetPeriod);
 
   return (
     <>
@@ -253,30 +234,30 @@ const StatsPage = () => {
             <div className="token-banner-content">
               <div className="token-banner-header-row">
                 <p className="token-banner-title">
-                  <strong>Sistema a Gettoni – Trimestre Q{quarterNumber} {quarterYear}</strong> ({quarterStartLabel} – {quarterEndLabel})
+                  <strong>Sistema a Gettoni – {periodTitle}</strong> ({periodStartLabel} – {periodEndLabel})
                 </p>
                 <div className="quarter-nav-controls">
                   <button
                     type="button"
                     className="quarter-nav-btn"
-                    onClick={handlePrevQuarter}
-                    title="Vai al trimestre precedente"
+                    onClick={handlePrevPeriod}
+                    title="Vai al periodo precedente"
                   >
                     ◀ Prec
                   </button>
                   <button
                     type="button"
                     className="quarter-nav-btn"
-                    onClick={handleNextQuarter}
-                    title="Vai al trimestre successivo"
+                    onClick={handleNextPeriod}
+                    title="Vai al periodo successivo"
                   >
                     Succ ▶
                   </button>
                   <button
                     type="button"
                     className="quarter-nav-btn quarter-nav-today"
-                    onClick={handleCurrentQuarter}
-                    title="Torna al trimestre attuale"
+                    onClick={handleCurrentPeriod}
+                    title="Torna al periodo attuale"
                   >
                     Oggi
                   </button>
@@ -293,9 +274,12 @@ const StatsPage = () => {
                 />
               </div>
               <p className="token-banner-desc">
-                Ogni utente riceve 1 gettone per giorno lavorativo nel Canton Ticino (esclusi sab/dom e 15 festività ufficiali). 
-                Ad ogni parcheggio assegnato viene scalato 1 gettone. I gettoni si ricaricano ogni 3 mesi. 
-                Chi ottiene 3 parcheggi consecutivi ha priorità ridotta alla richiesta successiva (salvo posti eccedenti).
+                Ogni utente riceve 1 gettone per giorno lavorativo nel Canton Ticino (esclusi sab/dom e 15 festività ufficiali).
+                Ad ogni parcheggio assegnato viene scalato 1 gettone. I gettoni si ricaricano {formatPeriodDuration(periodMonths)}.
+                Chi raggiunge {maxConsecutive} {maxConsecutive === 1 ? 'parcheggio consecutivo' : 'parcheggi consecutivi'} ha priorità ridotta alla richiesta successiva (salvo posti eccedenti) — reset consecutivi: {resetShortLabel}
+                {breakStreakOnNotAssigned
+                  ? ', con azzeramento dopo una non assegnazione.'
+                  : ', senza azzeramento dopo una non assegnazione.'}
               </p>
               <p className="token-banner-dates">
                 Data di partenza configurata: <strong>{configuredStartLabel || 'Inizio anno'}</strong> | Giorni lavorativi periodo: <strong>{priorityWindowDays} gettoni</strong>.
@@ -304,15 +288,22 @@ const StatsPage = () => {
           </div>
           {loggedInUser?.isAdmin && (
             <div className="token-banner-actions">
-              <button className="admin-token-config-btn" onClick={handleOpenConfigModal} title="Modifica data di partenza del sistema">
-                <FaCog /> Modifica Data Partenza
-              </button>
+              <Link
+                to="/admin-settings"
+                className="admin-token-config-btn"
+                style={{ textDecoration: 'none' }}
+                title="Apri le impostazioni di sistema"
+              >
+                <FaCog /> Impostazioni Sistema
+              </Link>
             </div>
           )}
         </div>
 
         <h2>Graduatoria Priorità (Gettoni Rimanenti)</h2>
-        <p className="subtitle">Chi ha più gettoni rimanenti (e meno di 3 parcheggi consecutivi) ottiene per primo il parcheggio.</p>
+        <p className="subtitle">
+          Chi ha più gettoni rimanenti (e meno di {maxConsecutive} {maxConsecutive === 1 ? 'parcheggio consecutivo' : 'parcheggi consecutivi'}) ottiene per primo il parcheggio.
+        </p>
         
         <div className="stats-grid">
           {sortedUserStats.map((userData) => {
@@ -361,19 +352,19 @@ const StatsPage = () => {
               </div>
               <div className="card-priority-details">
                 <div className="priority-row">
-                  <span>Richieste (trimestre):</span>
+                  <span>Richieste (periodo):</span>
                   <strong>{userData.totalRequests}</strong>
                 </div>
                 <div className="priority-row">
-                  <span>Assegnati (trimestre):</span>
+                  <span>Assegnati (periodo):</span>
                   <strong>{userData.totalAssignments}</strong>
                 </div>
                 <div
                   className="priority-row priority-row-streak"
                   title={
                     userData.hasConsecutiveLimit
-                      ? `${userData.consecutiveAssignments} parcheggi consecutivi ottenuti: limite di ${userData.maxConsecutiveAssignments} raggiunto. Alla prossima assegnazione avrà priorità ridotta (salvo posti eccedenti).`
-                      : `${userData.consecutiveAssignments} su ${userData.maxConsecutiveAssignments} parcheggi consecutivi ottenuti senza esclusioni intermedie.`
+                      ? `${userData.consecutiveAssignments} parcheggi consecutivi ottenuti: limite di ${userData.maxConsecutiveAssignments} raggiunto (reset ${resetShortLabel}). Alla prossima assegnazione avrà priorità ridotta (salvo posti eccedenti).`
+                      : `${userData.consecutiveAssignments} su ${userData.maxConsecutiveAssignments} parcheggi nel conteggio consecutivo (reset ${resetShortLabel}).`
                   }
                 >
                   <span>Consecutivi:</span>
@@ -418,7 +409,7 @@ const StatsPage = () => {
         spaceMap={spaceMap}
         windowDays={priorityWindowDays}
         periodStart={config?.effectiveStart || selectedUserForModal?.periodInfo?.effectiveStart}
-        periodEnd={config?.quarterEnd || selectedUserForModal?.periodInfo?.quarterEnd}
+        periodEnd={config?.periodEnd || config?.quarterEnd || selectedUserForModal?.periodInfo?.periodEnd || selectedUserForModal?.periodInfo?.quarterEnd}
         canDeleteUser={loggedInUser?.isAdmin && selectedUserForModal?.id !== loggedInUser?.id}
         onDeleteUser={() => {
           setIsDetailsModalOpen(false);
@@ -458,52 +449,6 @@ const StatsPage = () => {
               </button>
             </div>
           </div>
-        </Modal>
-      )}
-
-      {isConfigModalOpen && (
-        <Modal 
-          isOpen={isConfigModalOpen} 
-          onClose={() => setIsConfigModalOpen(false)} 
-          title="Configura Data di Partenza Gettoni"
-        >
-          <form onSubmit={handleSaveStartDate} className="token-config-form">
-            <p style={{ marginBottom: '1rem', color: 'var(--text-color)' }}>
-              Seleziona la data ufficiale di partenza per il calcolo dei gettoni per tutti gli utenti:
-            </p>
-            <div className="token-config-field-group">
-              <label htmlFor="tokenStartDateInput" className="token-config-label">
-                Data di partenza:
-              </label>
-              <input 
-                id="tokenStartDateInput"
-                type="date"
-                value={startDateInput}
-                onChange={(e) => setStartDateInput(e.target.value)}
-                className="token-config-date-input"
-                required
-              />
-            </div>
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-              <button 
-                type="button" 
-                className="cancel-btn"
-                onClick={() => setIsConfigModalOpen(false)}
-                disabled={configSaving}
-                style={{ padding: '0.6rem 1.2rem', cursor: 'pointer' }}
-              >
-                Annulla
-              </button>
-              <button 
-                type="submit" 
-                className="submit-btn"
-                disabled={configSaving || !startDateInput}
-                style={{ padding: '0.6rem 1.2rem', cursor: 'pointer' }}
-              >
-                {configSaving ? <div className="spinner-small"></div> : 'Salva Data'}
-              </button>
-            </div>
-          </form>
         </Modal>
       )}
     </>

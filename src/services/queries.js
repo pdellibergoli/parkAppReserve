@@ -36,6 +36,13 @@ export const tokenConfigQuery = (referenceDay) => query(
   DAILY_DATA_TTL
 );
 
+export const systemSettingsQuery = (referenceDay) => query(
+  referenceDay ? `systemSettings:${referenceDay}` : 'systemSettings',
+  'getSystemSettings',
+  referenceDay ? { referenceDay } : {},
+  DAILY_DATA_TTL
+);
+
 export const MY_REQUESTS_PAGE_SIZE = 20;
 
 export const myRequestsQuery = (userId, page) => query(

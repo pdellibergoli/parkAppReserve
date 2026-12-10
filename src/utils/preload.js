@@ -18,5 +18,5 @@ export const preloadAppPages = (isAdmin) => preloadAll([
   () => import('../pages/StatsPage'),
   () => import('../components/AddRequestModal'),
   () => import('../components/DayRequestsModal'),
-  ...(isAdmin ? [() => import('../pages/ParkingSpacesPage')] : []),
+  ...(isAdmin ? [() => import('../pages/ParkingSpacesPage'), () => import('../pages/AdminSettingsPage')] : []),
 ]);

@@ -67,6 +67,7 @@ const POOL_ACTIONS = {
   getActiveCommunication: (ctx) => communications.getActiveCommunication(ctx.db),
   getActiveRegulation: (ctx) => regulations.getActiveRegulation(ctx.db),
   getTokenConfig: admin.getTokenConfig,
+  getSystemSettings: admin.getSystemSettings,
   checkEmailExists: auth.checkEmailExists,
   // Invia molte email e scrive una sola riga: non deve bloccare le altre scritture durante l'invio
   sendAdminCommunication: communications.sendAdminCommunication,
@@ -84,6 +85,7 @@ const TRANSACTION_ACTIONS = {
   updateRegulation: regulations.updateRegulation,
 
   setTokenStartDate: admin.setTokenStartDate,
+  updateSystemSettings: admin.updateSystemSettings,
 
   addParkingSpace: parking.addParkingSpace,
   deleteParkingSpace: parking.deleteParkingSpace,

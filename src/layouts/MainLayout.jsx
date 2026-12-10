@@ -6,8 +6,9 @@ import { preloadAppPages } from '../utils/preload';
 import { useQuery } from '../hooks/useQuery';
 import { applyRequestUpdate, cachedMonthRequests, monthQuery, prefetch, referenceQuery, prioritiesQuery } from '../services/queries';
 import './MainLayout.css';
-import { FaCalendarAlt, FaListUl, FaParking, FaChartBar, FaBars, FaTimes } from 'react-icons/fa';
+import { FaCalendarAlt, FaListUl, FaParking, FaChartBar, FaBars, FaTimes, FaCog } from 'react-icons/fa';
 import { TokenIcon } from '../components/TokenIcon';
+import { getResetPeriodShortLabel } from '../utils/settingsLabels';
 import logo from '../assets/logo.png';
 
 // Caricate solo quando servono: contengono react-day-picker, che altrimenti
@@ -220,7 +221,7 @@ const MainLayout = () => {
                             aria-label="Menu profilo utente"
                         >
                             {currentUserStats?.remainingTokens !== undefined && (
-                                <span className="header-tokens-badge" title="I tuoi gettoni rimanenti per questo trimestre">
+                                <span className="header-tokens-badge" title="I tuoi gettoni rimanenti per il periodo corrente">
                                     <TokenIcon size={14} /> {currentUserStats.remainingTokens}
                                 </span>
                             )}
@@ -245,8 +246,8 @@ const MainLayout = () => {
                                         className={`user-streak-detail ${currentUserStats.hasConsecutiveLimit ? 'is-limit' : ''}`}
                                         title={
                                             currentUserStats.hasConsecutiveLimit
-                                                ? 'Hai raggiunto 3 parcheggi consecutivi: priorità ridotta alla prossima assegnazione (salvo posti eccedenti).'
-                                                : 'Parcheggi ottenuti consecutivamente nel trimestre senza esclusioni intermedie.'
+                                                ? `Hai raggiunto ${currentUserStats.maxConsecutiveAssignments ?? 3} parcheggi consecutivi: priorità ridotta alla prossima assegnazione (salvo posti eccedenti).`
+                                                : `Parcheggi nel conteggio consecutivo (reset ${getResetPeriodShortLabel(currentUserStats.consecutiveResetPeriod)}).`
                                         }
                                     >
                                         Consecutivi: <strong>{currentUserStats.consecutiveAssignments}</strong> <small>/ {currentUserStats.maxConsecutiveAssignments ?? 3}</small>
@@ -295,6 +296,9 @@ const MainLayout = () => {
                     <NavLink to="/parking-spaces" onClick={() => setMobileMenuOpen(false)}><FaParking /><span>Parcheggi</span></NavLink>
                 )}
                 <NavLink to="/stats" onClick={() => setMobileMenuOpen(false)}><FaChartBar /><span>Statistiche</span></NavLink>
+                {user && user.isAdmin === true && (
+                    <NavLink to="/admin-settings" onClick={() => setMobileMenuOpen(false)}><FaCog /><span>Impostazioni</span></NavLink>
+                )}
             </nav>
 
             <main className="main-content">

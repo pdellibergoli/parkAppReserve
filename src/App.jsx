@@ -22,6 +22,7 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const MyRequestsPage = lazy(() => import('./pages/MyRequestsPage'));
 const ParkingSpacesPage = lazy(() => import('./pages/ParkingSpacesPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
+const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const FulfillRequestPage = lazy(() => import('./pages/FulfillRequestPage'));
 
@@ -96,6 +97,7 @@ function App() {
                   <Route path="my-requests" element={<MyRequestsPage />} />
                   <Route path="parking-spaces" element={<ParkingSpacesPage />} />
                   <Route path="stats" element={<StatsPage />} />
+                  <Route path="admin-settings" element={<AdminSettingsPage />} />
                   <Route path="profile" element={<ProfilePage />} />
                 </Route>
 

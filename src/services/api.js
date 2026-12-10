@@ -25,6 +25,7 @@ const READ_ONLY_ACTIONS = new Set([
   'getActiveCommunication',
   'getActiveRegulation',
   'getTokenConfig',
+  'getSystemSettings',
   'checkEmailExists'
 ]);
 

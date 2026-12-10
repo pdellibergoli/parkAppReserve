@@ -33,16 +33,17 @@ export async function sortByPriority(db, requests, day = today(), availableSpace
   if (requests.length <= 1) return requests;
 
   const { period, stats } = await computeUserTokenStats(db, day);
+  const maxConsecutive = period.maxConsecutiveAssignments ?? MAX_CONSECUTIVE_ASSIGNMENTS;
 
   const enriched = await Promise.all(
     requests.map(async (req) => {
       const remainingTokens = stats.get(req.user_id)?.remainingTokens ?? 0;
-      const consecutiveDays = await getUserConsecutiveAssignedDays(db, req.user_id, day, period.effectiveStart);
+      const consecutiveDays = await getUserConsecutiveAssignedDays(db, req.user_id, day, period);
       return {
         ...req,
         _remainingTokens: remainingTokens,
         _consecutiveDays: consecutiveDays,
-        _hasStreak: consecutiveDays >= MAX_CONSECUTIVE_ASSIGNMENTS,
+        _hasStreak: consecutiveDays >= maxConsecutive,
       };
     })
   );

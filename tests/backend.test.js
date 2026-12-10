@@ -28,6 +28,8 @@ const {
   isTicinoHoliday,
   isWorkingDay,
   getQuarterBounds,
+  getPeriodBounds,
+  getConsecutiveResetBounds,
   countWorkingDays,
 } = await import('../server/holidays.js');
 const {
@@ -1146,7 +1148,164 @@ describe('sistema a gettoni e festività ticinesi', () => {
       await handleAction('setTokenStartDate', { startDate: '2026-01-01', actorId: 'admin_start' });
     }
   });
+
+  it('calcola correttamente periodi dinamici (1, 2, 3, 5 mesi) e finestre di reset consecutive', () => {
+    // 1 mese ancorato al 2026-01-01
+    const m1 = getPeriodBounds('2026-03-11', '2026-01-01', 1);
+    assert.equal(m1.start, '2026-03-01');
+    assert.equal(m1.end, '2026-03-31');
+
+    // 5 mesi ancorato al 2026-01-01
+    const m5a = getPeriodBounds('2026-03-11', '2026-01-01', 5);
+    assert.equal(m5a.start, '2026-01-01');
+    assert.equal(m5a.end, '2026-05-31');
+    const m5b = getPeriodBounds('2026-06-15', '2026-01-01', 5);
+    assert.equal(m5b.start, '2026-06-01');
+    assert.equal(m5b.end, '2026-10-31');
+
+    // 2 mesi ancorato al 2026-02-15
+    const custom = getPeriodBounds('2026-05-01', '2026-02-15', 2);
+    assert.equal(custom.start, '2026-04-15');
+    assert.equal(custom.end, '2026-06-14');
+
+    // Finestra settimanale: mercoledì 2026-03-11 -> lun 2026-03-09 .. dom 2026-03-15
+    const weekly = getConsecutiveResetBounds('2026-03-11', 'weekly', '2026-01-01');
+    assert.equal(weekly.start, '2026-03-09');
+    assert.equal(weekly.end, '2026-03-15');
+
+    // Finestra mensile con anchor successivo all'inizio del mese -> clamping su anchor
+    const monthlyClamped = getConsecutiveResetBounds('2026-03-11', 'monthly', '2026-03-05');
+    assert.equal(monthlyClamped.start, '2026-03-01');
+    assert.equal(monthlyClamped.effectiveStart, '2026-03-05');
+    assert.equal(monthlyClamped.end, '2026-03-31');
+
+    // Finestra semestrale e annuale
+    const semi = getConsecutiveResetBounds('2026-08-10', 'semiannual', '2026-01-01');
+    assert.equal(semi.start, '2026-07-01');
+    assert.equal(semi.end, '2026-12-31');
+    const annual = getConsecutiveResetBounds('2026-08-10', 'annual', '2026-01-01');
+    assert.equal(annual.start, '2026-01-01');
+    assert.equal(annual.end, '2026-12-31');
+  });
+
+  it('impostazioni di sistema dinamiche: permessi admin, validazione, reset settimanale e catena su non assegnazione', async () => {
+    await addUser('admin_cfg', { isAdmin: true });
+    await addUser('user_cfg');
+    await addUser('u_a');
+    await addUser('u_b');
+    await addSpace('space_dyn');
+
+    try {
+      // Non admin rifiutato
+      await assert.rejects(
+        handleAction('updateSystemSettings', { actorId: 'user_cfg', tokenPeriodMonths: 1 }),
+        /Azione riservata agli amministratori/
+      );
+
+      // Validazioni
+      await assert.rejects(
+        handleAction('updateSystemSettings', { actorId: 'admin_cfg', tokenPeriodMonths: 0 }),
+        /tra 1 e 12 mesi/
+      );
+      await assert.rejects(
+        handleAction('updateSystemSettings', { actorId: 'admin_cfg', consecutiveResetPeriod: 'invalido' }),
+        /Periodo di reset/
+      );
+      await assert.rejects(
+        handleAction('updateSystemSettings', { actorId: 'admin_cfg', maxConsecutiveAssignments: 20 }),
+        /tra 1 e 10/
+      );
+
+      // Caso 1: periodo 1 mese + reset settimanale
+      const saved = await handleAction('updateSystemSettings', {
+        actorId: 'admin_cfg',
+        tokenSystemStartDate: '2026-01-01',
+        tokenPeriodMonths: 1,
+        consecutiveResetPeriod: 'weekly',
+        breakStreakOnNotAssigned: true,
+        maxConsecutiveAssignments: 3,
+      });
+      assert.equal(saved.settings.tokenPeriodMonths, 1);
+      assert.equal(saved.settings.consecutiveResetPeriod, 'weekly');
+      assert.equal(saved.config.periodStart, '2026-03-01');
+      assert.equal(saved.config.periodEnd, '2026-03-31');
+
+      // u_a ha 3 assegnazioni nella settimana SCORSA (02, 03, 04 marzo): con reset settimanale
+      // nella settimana corrente (da lun 09/03) lo streak è 0!
+      for (const d of ['2026-03-02', '2026-03-03', '2026-03-04']) {
+        await addRequest(`prev_w_${d}`, 'u_a', d, 'assigned', 'space_dyn');
+      }
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_a', TOMORROW), 0);
+
+      // Caso 2: breakStreakOnNotAssigned = false -> una non assegnazione NON rompe la catena
+      await handleAction('updateSystemSettings', {
+        actorId: 'admin_cfg',
+        consecutiveResetPeriod: 'monthly',
+        breakStreakOnNotAssigned: false,
+        maxConsecutiveAssignments: 3,
+      });
+
+      // u_a ha 02, 03, 04 marzo assegnati e 05 marzo NOT_ASSIGNED
+      await addRequest('na_05', 'u_a', '2026-03-05', 'not_assigned');
+      // Con breakStreakOnNotAssigned = false, resta a 3 (non azzerato!)
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_a', TOMORROW), 3);
+
+      const prioritiesNoBreak = await handleAction('getUsersWithPriority', { referenceDay: TODAY });
+      const uaStats = prioritiesNoBreak.find((u) => u.id === 'u_a');
+      assert.equal(uaStats.consecutiveAssignments, 3);
+      assert.equal(uaStats.hasConsecutiveLimit, true);
+
+      // Caso 3: breakStreakOnNotAssigned=false con reset settimanale e limite=2 penalizza chi ha già 2 assegnazioni in settimana anche se ha più gettoni nel trimestre
+      await addUser('u_ricco_bloccato');
+      await addUser('u_povero_libero');
+      await handleAction('updateSystemSettings', {
+        actorId: 'admin_cfg',
+        tokenSystemStartDate: '2026-01-01',
+        tokenPeriodMonths: 3,
+        consecutiveResetPeriod: 'weekly',
+        breakStreakOnNotAssigned: false,
+        maxConsecutiveAssignments: 2,
+      });
+
+      // u_povero_libero ha 4 assegnazioni nella settimana scorsa (meno gettoni nel trimestre, ma 0 nella settimana corrente!)
+      for (const d of ['2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05']) {
+        await addRequest(`pl_${d}`, 'u_povero_libero', d, 'assigned', 'space_dyn');
+      }
+      // u_ricco_bloccato ha solo 2 assegnazioni in settimana corrente (09 e 11) con un not_assigned in mezzo (10):
+      // ha PIU' gettoni nel trimestre, ma con breakStreakOnNotAssigned=false e max=2 è al limite settimanale!
+      await addRequest('rb_09', 'u_ricco_bloccato', '2026-03-09', 'assigned', 'space_dyn');
+      await addRequest('rb_10', 'u_ricco_bloccato', '2026-03-10', 'not_assigned');
+      await addRequest('rb_11', 'u_ricco_bloccato', '2026-03-11', 'assigned', 'space_dyn');
+
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_ricco_bloccato', TOMORROW), 2);
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_povero_libero', TOMORROW), 0);
+
+      await addRequest('req_rb', 'u_ricco_bloccato', TOMORROW, 'pending');
+      await addRequest('req_pl', 'u_povero_libero', TOMORROW, 'pending');
+
+      await processPendingRequests();
+      assert.equal((await statusOf('req_pl')).status, 'assigned');
+      assert.equal((await statusOf('req_rb')).status, 'not_assigned');
+
+      // Riattivando breakStreakOnNotAssigned = true, per u_ricco_bloccato l'ultima è 11 (assigned) e 10 è not_assigned -> streak = 1 (< 2)!
+      await handleAction('updateSystemSettings', {
+        actorId: 'admin_cfg',
+        breakStreakOnNotAssigned: true,
+      });
+      assert.equal(await getUserConsecutiveAssignedDays(db(), 'u_ricco_bloccato', TOMORROW), 1);
+    } finally {
+      await handleAction('updateSystemSettings', {
+        actorId: 'admin_cfg',
+        tokenSystemStartDate: '2026-01-01',
+        tokenPeriodMonths: 3,
+        consecutiveResetPeriod: 'quarterly',
+        breakStreakOnNotAssigned: true,
+        maxConsecutiveAssignments: 3,
+      });
+    }
+  });
 });
+
 
 
 

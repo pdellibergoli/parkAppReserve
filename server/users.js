@@ -63,7 +63,7 @@ export async function getUsersWithPriority(ctx, payload = {}) {
       totalAssignments: 0,
       assignmentPercentage: 0,
       consecutiveAssignments: 0,
-      maxConsecutiveAssignments: MAX_CONSECUTIVE_ASSIGNMENTS,
+      maxConsecutiveAssignments: period.maxConsecutiveAssignments ?? MAX_CONSECUTIVE_ASSIGNMENTS,
       hasConsecutiveLimit: false,
     };
     return {
