@@ -16,6 +16,7 @@
     "db:down": "docker compose down",
     "db:migrate": "node --env-file=.env.local scripts/migrate.js",
     "db:reset": "node --env-file=.env.local scripts/reset-dev-db.js",
+    "db:seed:scenario": "node --env-file=.env.local scripts/seed-scenario.js",
     "assign": "node --env-file=.env.local scripts/run-assignment.js"
   },
   "dependencies": {
